@@ -1,0 +1,8 @@
+{
+  "PR-1046": {
+    "phase": "evidence",
+    "kind": "tool_timeout",
+    "tool": "knowledgebase_search",
+    "message": "knowledgebase_search did not respond within its 30 s budget (simulated transient outage for the resume demonstration)"
+  }
+}

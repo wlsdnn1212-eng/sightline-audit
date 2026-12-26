@@ -1,0 +1,853 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sightline — a 2-minute audit trail for multi-agent procurement decisions</title>
+<style>
+:root{
+  --bg:#f4f1ea; --panel:#fffdf8; --panel2:#faf7ef; --ink:#1c2126; --muted:#5e6873; --faint:#8a939d;
+  --line:#dcd6c8; --line2:#ebe6da;
+  --accent:#1c4f46; --accent2:#2e6e61; --accent-bg:#e8f1ee;
+  --ok:#1c7a4b; --ok-bg:#e4f3e9;
+  --mod:#9a5b00; --mod-bg:#fbf0d9;
+  --bad:#a32a1f; --bad-bg:#fbe6e2;
+  --ev:#24518f; --ev-bg:#e7eef9;
+  --hl:#fff2b8;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15.5px;line-height:1.5;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit}
+code,pre{font-family:var(--mono)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 22px}
+a{color:var(--accent)}
+
+/* ---------- top bar ---------- */
+header.top{position:sticky;top:0;z-index:50;background:rgba(244,241,234,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.top-inner{display:flex;align-items:center;gap:18px;padding-top:12px;padding-bottom:10px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:11px;min-width:230px}
+.mark{width:34px;height:34px;border-radius:9px;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-size:22px;font-weight:700;line-height:1}
+.brand-name{font-family:var(--serif);font-size:22px;font-weight:700;letter-spacing:-.01em;line-height:1.05}
+.brand-sub{font-size:11.5px;color:var(--muted);letter-spacing:.02em}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;flex:1}
+.tab{border:1px solid transparent;background:transparent;padding:7px 12px;border-radius:999px;font-size:13.5px;font-weight:600;color:var(--muted);cursor:pointer}
+.tab:hover{color:var(--ink);background:var(--panel2)}
+.tab.on{background:var(--ink);color:#fff}
+.btn{border:1px solid var(--line);background:var(--panel);padding:7px 13px;border-radius:9px;font-size:13px;font-weight:600;cursor:pointer}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn.small{padding:4px 10px;font-size:12.5px}
+.btn.accent{background:var(--accent);border-color:var(--accent);color:#fff}
+.statstrip{display:flex;gap:8px;flex-wrap:wrap;padding-bottom:10px;font-size:12.5px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:3px 10px;white-space:nowrap}
+.stat b{font-weight:700}
+.stat.ok b{color:var(--ok)} .stat.mod b{color:var(--mod)} .stat.bad b{color:var(--bad)}
+.stat.mono{font-family:var(--mono);font-size:11.5px}
+
+/* ---------- layout ---------- */
+main{padding-top:20px;padding-bottom:60px}
+.view[hidden]{display:none}
+.layout{display:grid;grid-template-columns:330px minmax(0,1fr);gap:22px;align-items:start}
+.rail{position:sticky;top:112px;max-height:calc(100vh - 130px);overflow:auto;padding-right:2px}
+.rail-tools{display:flex;flex-direction:column;gap:8px;margin-bottom:8px}
+#search{width:100%;padding:8px 11px;border:1px solid var(--line);border-radius:9px;background:var(--panel);font-size:13.5px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:3px 10px;font-size:12px;font-weight:600;cursor:pointer}
+.chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.declist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.dec{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:9px 11px;cursor:pointer;display:grid;grid-template-columns:72px 1fr auto;gap:8px;align-items:start}
+.dec:hover{border-color:#b9b2a0}
+.dec.on{border-color:var(--accent);box-shadow:0 0 0 2px rgba(28,79,70,.14)}
+.dec .id{font-family:var(--mono);font-size:11.5px;color:var(--muted);padding-top:2px;white-space:nowrap}
+.dec .t{font-size:13px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
+.dec .s{font-size:11.5px;color:var(--muted);margin-top:2px}
+.dec .amt{font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted);text-align:right;white-space:nowrap}
+.badge{display:inline-block;font-size:9.5px;font-weight:800;letter-spacing:.02em;padding:2px 6px;border-radius:6px;white-space:nowrap}
+.badge.ALLOWED{background:var(--ok-bg);color:var(--ok)}
+.badge.MODIFIED{background:var(--mod-bg);color:var(--mod)}
+.badge.BLOCKED{background:var(--bad-bg);color:var(--bad)}
+
+/* ---------- detail ---------- */
+.detail{min-width:0}
+.d-head{padding-bottom:12px}
+.eyebrow{font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:700}
+.d-title{font-family:var(--serif);font-size:clamp(26px,3.4vw,40px);line-height:1.08;letter-spacing:-.015em;margin:6px 0 4px}
+.d-sub{font-size:15px;color:var(--muted)}
+.d-pills{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:5px 12px;font-size:13px;font-weight:700;border:1px solid transparent}
+.pill.ALLOWED{background:var(--ok-bg);color:var(--ok);border-color:#b9dcc6}
+.pill.MODIFIED{background:var(--mod-bg);color:var(--mod);border-color:#e6c98d}
+.pill.BLOCKED{background:var(--bad-bg);color:var(--bad);border-color:#eab5ad}
+.pill.clause{background:var(--panel);border-color:var(--line);font-weight:600}
+.pill.time{background:var(--panel);border-color:var(--line);font-weight:600;color:var(--muted)}
+.timer{font-family:var(--mono);font-size:13px;font-weight:700;color:var(--accent)}
+
+.answer{background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:12px;padding:16px 20px;margin:6px 0 18px}
+.answer-label{font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);font-weight:800;margin-bottom:4px}
+.answer p{margin:0;font-size:18.5px;line-height:1.45;font-family:var(--serif)}
+
+.block{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 18px 12px;margin-bottom:16px}
+.block h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 10px;font-weight:800}
+.hint{font-size:11.5px;letter-spacing:.02em;text-transform:none;font-weight:500;color:var(--faint);margin-left:8px}
+
+.checks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.check{display:grid;grid-template-columns:46px minmax(0,1fr);gap:10px;border:1px solid var(--line2);border-radius:10px;padding:9px 11px;background:var(--panel2)}
+.check.s-FAIL{border-color:#e7b7af;background:#fdf3f1}
+.c-code{font-family:var(--mono);font-weight:700;font-size:13px;padding-top:1px}
+.c-line{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.c-status{font-size:10.5px;font-weight:800;letter-spacing:.05em;padding:2px 6px;border-radius:5px}
+.s-PASS .c-status{background:var(--ok-bg);color:var(--ok)}
+.s-FAIL .c-status{background:var(--bad-bg);color:var(--bad)}
+.s-WAIVED .c-status{background:var(--ev-bg);color:var(--ev)}
+.c-name{font-weight:700;font-size:13.5px}
+.c-short{font-size:14px;margin-top:2px}
+.c-find{font-size:12.5px;color:var(--muted);margin-top:3px}
+.cites{margin-left:auto;display:flex;gap:4px}
+.cite{font-family:var(--mono);font-size:11px;border:1px solid #b9c7dd;background:var(--ev-bg);color:var(--ev);border-radius:6px;padding:1px 6px;cursor:pointer}
+.cite:hover{background:var(--ev);color:#fff}
+.chk{margin-left:auto;font-size:12px;font-weight:500;text-transform:none;letter-spacing:0;color:var(--muted);display:flex;gap:5px;align-items:center}
+
+.change{border-left:5px solid var(--mod)}
+.change ul{margin:0;padding-left:18px}
+.change li{margin-bottom:4px}
+
+.prec{border:1px solid var(--line2);border-radius:10px;padding:9px 12px;background:var(--panel2);margin-bottom:8px}
+.prec .p1{font-size:13.5px;font-weight:700}
+.prec .p2{font-size:13px;color:var(--muted);margin-top:3px}
+.prec .p3{font-size:14px;margin-top:4px}
+
+.evlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.ev{border:1px solid var(--line2);border-radius:9px;padding:7px 10px;background:var(--panel2)}
+.ev.cited{border-color:#b9c7dd}
+.ev.flash{background:var(--hl)!important;border-color:#e0bf3e}
+.ev-head{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;cursor:pointer}
+.ev-ref{font-family:var(--mono);font-size:11.5px;font-weight:700;color:var(--ev);min-width:26px}
+.ev-kind{font-size:10px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;padding:2px 6px;border-radius:5px;background:#efeadd;color:var(--muted)}
+.ev-kind.policy_clause,.ev-kind.policy_appendix{background:var(--ev-bg);color:var(--ev)}
+.ev-kind.vendor_register{background:#efe8d8;color:#6a5420}
+.ev-kind.budget{background:var(--ok-bg);color:var(--ok)}
+.ev-kind.memory{background:#f1e5f5;color:#6a3d7a}
+.ev-title{font-weight:700;font-size:13px}
+.ev-src{font-size:11px;color:var(--faint);margin-left:auto;font-family:var(--mono)}
+.ev-quote{margin:5px 0 0;font-size:13px;color:#333a41;white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.ev.open .ev-quote{display:block}
+.ev-more{background:none;border:none;padding:2px 0;font-size:12px;color:var(--accent);cursor:pointer;font-weight:600}
+.ev-srcmeta{display:none;font-family:var(--mono);font-size:10.5px;color:var(--faint);margin-top:4px;overflow-wrap:anywhere}
+.ev.open .ev-srcmeta{display:block}
+
+.railflow{display:flex;gap:0;flex-wrap:wrap;align-items:stretch;margin-bottom:10px}
+.rf{flex:1 1 120px;min-width:118px;background:var(--panel2);border:1px solid var(--line2);border-radius:9px;padding:7px 9px;margin:0 14px 8px 0;position:relative}
+.rf:after{content:"→";position:absolute;right:-14px;top:50%;transform:translateY(-50%);color:var(--faint);font-size:14px}
+.rf:last-child:after{display:none}
+.rf.failed{background:#fdf3f1;border-color:#e7b7af}
+.rf-agent{font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--accent)}
+.rf.failed .rf-agent{color:var(--bad)}
+.rf-out{font-size:11.5px;color:var(--muted);margin-top:2px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+
+.turns{display:flex;flex-direction:column;gap:5px}
+.turn{border:1px solid var(--line2);border-radius:9px;background:var(--panel2)}
+.turn summary{cursor:pointer;padding:7px 10px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;list-style:none}
+.turn summary::-webkit-details-marker{display:none}
+.t-step{font-family:var(--mono);font-size:11px;color:var(--muted);width:18px}
+.t-agent{font-weight:800;font-size:13px}
+.t-status{font-size:10.5px;font-weight:800;padding:1px 6px;border-radius:5px;background:var(--ok-bg);color:var(--ok)}
+.t-status.failed{background:var(--bad-bg);color:var(--bad)}
+.t-ms{font-family:var(--mono);font-size:10.5px;color:var(--faint)}
+.t-out{flex:1 1 260px;font-size:12.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.t-body{padding:4px 12px 10px;border-top:1px dashed var(--line)}
+.t-row{margin-top:8px}
+.t-k{display:block;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);font-weight:800}
+.t-row p{margin:2px 0 0;font-size:13.5px;white-space:pre-wrap;overflow-wrap:anywhere}
+.t-row.reasoning p{background:var(--accent-bg);border-radius:8px;padding:7px 9px}
+.t-row ol{margin:2px 0 0;padding-left:18px;font-size:13px}
+.tc{font-family:var(--mono);font-size:11.5px;color:var(--muted);background:#f1ede1;border-radius:6px;padding:3px 7px;margin-top:5px;display:inline-block}
+.t-meta{font-family:var(--mono);font-size:10.5px;color:var(--faint);margin-top:7px;overflow-wrap:anywhere}
+
+.verify{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.vout{font-size:13px;font-weight:700}
+.vout.good{color:var(--ok)} .vout.bad{color:var(--bad)}
+.digest{font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:8px;overflow-wrap:anywhere}
+
+details.raw{margin-top:6px}
+details.raw summary{cursor:pointer;font-weight:700;font-size:13.5px;color:var(--accent);padding:4px 0}
+.raw pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11.5px;background:#1b2429;color:#dbe6e3;padding:10px 12px;border-radius:9px;max-height:420px;overflow:auto}
+
+/* ---------- report & method ---------- */
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.bignum{font-family:var(--serif);font-size:38px;line-height:1;font-weight:700}
+.lbl{font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:800}
+table.tbl{width:100%;border-collapse:collapse;font-size:13px}
+table.tbl th,table.tbl td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line2);vertical-align:top}
+table.tbl th{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+table.tbl td.num,table.tbl th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.wrapx{overflow-x:auto}
+h1.big{font-family:var(--serif);font-size:clamp(28px,4vw,44px);margin:6px 0 6px;line-height:1.05}
+p.lede{font-size:16px;color:var(--muted);max-width:70ch}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:13px}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0;font-family:var(--mono);font-size:12px;overflow-wrap:anywhere}
+.resume-flow{display:flex;flex-direction:column;gap:6px}
+.rstep{display:grid;grid-template-columns:46px 1fr auto;gap:10px;border:1px solid var(--line2);border-radius:10px;padding:8px 11px;background:var(--panel2)}
+.rstep.fail{border-color:#e7b7af;background:#fdf3f1}
+.rstep.skip{border-style:dashed;opacity:.8}
+.rstep .rn{font-family:var(--mono);font-size:12px;font-weight:700}
+.rstep .ra{font-weight:700;font-size:13.5px}
+.rstep .rd{font-size:12.5px;color:var(--muted)}
+.rstep .rs{font-size:11px;font-weight:800;padding:2px 7px;border-radius:5px;background:var(--ok-bg);color:var(--ok);white-space:nowrap;height:fit-content}
+.rstep.fail .rs{background:var(--bad-bg);color:var(--bad)}
+.rstep.skip .rs{background:#efeadd;color:var(--muted)}
+.note{font-size:12.5px;color:var(--muted)}
+footer.foot{padding:18px 22px 40px;color:var(--faint);font-size:12px;border-top:1px solid var(--line)}
+footer.foot code{font-size:11px}
+
+@media (max-width: 980px){
+  .layout{grid-template-columns:minmax(0,1fr)}
+  .rail{position:static;max-height:none;overflow:visible;min-width:0}
+  .detail{min-width:0}
+  .declist{flex-direction:row;overflow-x:auto;padding-bottom:4px;max-width:100%}
+  .dec{min-width:230px;flex:0 0 auto}
+  .t-out{white-space:normal;flex-basis:100%}
+  .ev-src{margin-left:0}
+  .cites{margin-left:0}
+  .rl{min-width:0}
+}
+@media (max-width: 700px){
+  .top-inner{padding-top:8px}
+  .tabs{order:5;flex:1 0 100%;flex-wrap:nowrap;overflow-x:auto;gap:2px}
+  .tab{flex:0 0 auto}
+  .statstrip{flex-wrap:nowrap;overflow-x:auto;white-space:nowrap}
+  .stat{flex:0 0 auto}
+}
+@media (max-width: 560px){
+  .wrap{padding:0 13px}
+  .brand-sub{display:none}
+  .top-inner{gap:8px}
+  .tab{padding:6px 9px;font-size:12.5px}
+  .answer p{font-size:17px}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-inner">
+    <div class="brand">
+      <div class="mark" aria-hidden="true">S</div>
+      <div>
+        <div class="brand-name">Sightline</div>
+        <div class="brand-sub">audit trail · City of Riversea procurement</div>
+      </div>
+    </div>
+    <nav class="tabs" id="tabs" aria-label="views">
+      <button class="tab on" data-tab="decisions">Decisions</button>
+      <button class="tab" data-tab="resume">Replay &amp; resume</button>
+      <button class="tab" data-tab="report">Audit report</button>
+      <button class="tab" data-tab="method">Method · Meko</button>
+    </nav>
+    <div><button class="btn small" id="btnVerifyAll">Verify bundle</button></div>
+  </div>
+  <div class="wrap statstrip" id="statStrip"></div>
+</header>
+
+<main class="wrap">
+  <section class="view" id="view-decisions">
+    <div class="layout">
+      <aside class="rail" aria-label="decisions">
+        <div class="rail-tools">
+          <input id="search" type="search" placeholder="Search ID, item, vendor, clause…" aria-label="Search decisions">
+          <div class="chips" id="filters"></div>
+        </div>
+        <ol class="declist" id="decList"></ol>
+      </aside>
+      <article class="detail" id="detail"></article>
+    </div>
+  </section>
+
+  <section class="view" id="view-resume" hidden></section>
+  <section class="view" id="view-report" hidden></section>
+  <section class="view" id="view-method" hidden></section>
+</main>
+
+<footer class="foot wrap" id="foot"></footer>
+
+<script>
+window.__SIGHTLINE__ = /*__BUNDLE__*/null;
+</script>
+<script>
+(function(){
+"use strict";
+const B = window.__SIGHTLINE__;
+if(!B){ document.body.innerHTML = "<p style='padding:40px'>No trace bundle embedded.</p>"; return; }
+const PRISTINE = JSON.parse(JSON.stringify(B.records));
+let records = B.records;
+let REPORT = JSON.parse(B.report.json_text);
+let ART = B.report.artifact || {};
+let REPLAYS = B.replays || [];
+
+const $ = (s, r=document) => r.querySelector(s);
+const $$ = (s, r=document) => Array.from(r.querySelectorAll(s));
+const esc = s => String(s === null || s === undefined ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const money = n => '$' + Number(n||0).toLocaleString('en-US');
+const byId = id => records.find(r => r.decision_id === id);
+
+/* ---------- canonical JSON + SHA-256 (same canonical form as Python) ---------- */
+function canonical(v){
+  if (v === null || v === undefined) return 'null';
+  const t = typeof v;
+  if (t === 'number') return Number.isFinite(v) ? String(v) : 'null';
+  if (t === 'boolean') return v ? 'true' : 'false';
+  if (t === 'string') return JSON.stringify(v);
+  if (Array.isArray(v)) return '[' + v.map(canonical).join(',') + ']';
+  const ks = Object.keys(v).filter(k => v[k] !== undefined).sort();
+  return '{' + ks.map(k => JSON.stringify(k) + ':' + canonical(v[k])).join(',') + '}';
+}
+async function sha256hex(str){
+  const buf = new TextEncoder().encode(str);
+  const d = await crypto.subtle.digest('SHA-256', buf);
+  return Array.from(new Uint8Array(d)).map(b => b.toString(16).padStart(2,'0')).join('');
+}
+function digestBody(rec){
+  const copy = {}; for (const k of Object.keys(rec)) if (k !== 'digest') copy[k] = rec[k];
+  return canonical(copy);
+}
+async function verifyRecord(rec){
+  const got = await sha256hex(digestBody(rec));
+  return { ok: got === rec.digest, got, want: rec.digest };
+}
+
+/* ---------- state ---------- */
+const state = { current: null, filter: 'ALL', query: '', tab: 'decisions', onlyCited: false, timer: null, timerEnd: 0 };
+if (location.hash && byId(location.hash.slice(1))) state.current = location.hash.slice(1);
+if (!state.current) state.current = byId('PR-1042') ? 'PR-1042' : (records[0] && records[0].decision_id);
+
+/* ---------- header stats ---------- */
+function renderStats(){
+  const o = B.outcomes || {};
+  const st = [];
+  st.push(`<span class="stat"><b>${B.decisions}</b> decisions</span>`);
+  st.push(`<span class="stat ok"><b>${o.ALLOWED||0}</b> allowed</span>`);
+  st.push(`<span class="stat mod"><b>${o.MODIFIED||0}</b> modified</span>`);
+  st.push(`<span class="stat bad"><b>${o.BLOCKED||0}</b> blocked</span>`);
+  const u = (REPORT && REPORT.meko_usage) || {};
+  st.push(`<span class="stat"><b>${u.conversations||B.decisions}</b> Meko conversations · <b>${u.turns||''}</b> turns</span>`);
+  st.push(`<span class="stat"><b>${(REPORT.replay||{}).matched||0}/${(REPORT.replay||{}).tested||0}</b> replay matched</span>`);
+  st.push(`<span class="stat"><b>1</b> interrupted run resumed</span>`);
+  st.push(`<span class="stat mono">report sha256 ${esc((B.report.sha256||'').slice(0,12))}…</span>`);
+  $('#statStrip').innerHTML = st.join('');
+  $('#foot').innerHTML = `Sightline · built on Meko (datapack <code>${esc(B.datapack_id)}</code>, Langfuse project <code>${esc(B.langfuse_project_id||'')}</code>) · records compiled from Meko <code>conversation_get</code> only · bundle generated ${esc(B.generated_at)} · viewer is one static file (no server, no network).`;
+}
+
+/* ---------- list ---------- */
+function renderFilters(){
+  const o = B.outcomes || {};
+  const defs = [['ALL','All',B.decisions],['ALLOWED','Allowed',o.ALLOWED||0],['MODIFIED','Modified',o.MODIFIED||0],['BLOCKED','Blocked',o.BLOCKED||0]];
+  $('#filters').innerHTML = defs.map(([k,l,n]) => `<button class="chip ${state.filter===k?'on':''}" data-f="${k}">${l} ${n}</button>`).join('');
+  $$('#filters .chip').forEach(b => b.onclick = () => { state.filter = b.dataset.f; renderFilters(); renderList(); });
+}
+function filtered(){
+  const q = state.query.trim().toLowerCase();
+  return records.filter(r => {
+    if (state.filter !== 'ALL' && r.outcome !== state.filter) return false;
+    if (!q) return true;
+    const hay = [r.decision_id, r.item, r.vendor, r.cost_centre, r.primary_reason, r.short_answer, (r.checks||[]).map(c=>c.clause+' '+c.short).join(' ')].join(' ').toLowerCase();
+    return hay.includes(q);
+  });
+}
+function renderList(){
+  const list = filtered();
+  if (!list.length){ $('#decList').innerHTML = '<li class="dec"><div></div><div class="t">No decision matches.</div></li>'; return; }
+  $('#decList').innerHTML = list.map(r => `
+    <li class="dec ${r.decision_id===state.current?'on':''}" data-id="${esc(r.decision_id)}" tabindex="0">
+      <div><span class="badge ${r.outcome}">${r.outcome}</span><div class="id" style="margin-top:4px">${esc(r.decision_id)}</div></div>
+      <div><div class="t">${esc(r.item)}</div><div class="s">${esc(r.vendor)} · ${esc(r.cost_centre)}${r.primary_reason?' · '+esc(r.primary_reason):''}</div></div>
+      <div class="amt">${money(r.amount_usd)}</div>
+    </li>`).join('');
+  $$('#decList .dec').forEach(li => {
+    li.onclick = () => select(li.dataset.id);
+    li.onkeydown = e => { if(e.key==='Enter'||e.key===' '){ e.preventDefault(); select(li.dataset.id);} };
+  });
+}
+function select(id){
+  state.current = id;
+  if (state.timer) { clearInterval(state.timer); state.timer = null; }
+  history.replaceState(null, '', '#' + id);
+  renderList();
+  renderDetail();
+}
+
+/* ---------- detail (the Why card) ---------- */
+const KIND_LABEL = {policy_clause:'Policy clause', policy_appendix:'Policy appendix', vendor_register:'Vendor register', budget:'Budget ledger', memory:'Shared memory', conversation:'Conversation'};
+
+function citedSet(r){
+  const s = new Set();
+  (r.checks||[]).forEach(c => (c.evidence||[]).forEach(x => s.add(x)));
+  return s;
+}
+
+function renderDetail(){
+  const r = byId(state.current);
+  const el = $('#detail');
+  if (!r){ el.innerHTML = '<p>No record.</p>'; return; }
+  const cited = citedSet(r);
+  const ev = (r.evidence||[]).filter(e => !state.onlyCited || cited.has(e.ref));
+  const t = new Date(r.submitted_at || r.meko.updated_at || Date.now());
+  const dateStr = isNaN(t) ? (r.submitted_at||'') : t.toLocaleDateString('en-GB', {day:'numeric', month:'short', year:'numeric', timeZone:'UTC'});
+  const req = r.request || {};
+
+  const checksHtml = (r.checks||[]).map(c => `
+    <li class="check s-${esc(c.status)}">
+      <div class="c-code">${esc(c.clause)}</div>
+      <div>
+        <div class="c-line">
+          <span class="c-status">${esc(c.status==='PASS'&&c.not_applicable?'N/A':c.status)}</span>
+          <span class="c-name">${esc(c.title)}</span>
+          <span class="cites">${(c.evidence||[]).map(x => `<button class="cite" data-ev="${esc(x)}" title="Show evidence ${esc(x)}">${esc(x)}</button>`).join('')}</span>
+        </div>
+        <div class="c-short">${esc(c.short)}</div>
+        <div class="c-find">${esc(c.finding)}</div>
+      </div>
+    </li>`).join('');
+
+  const changeHtml = (r.what_would_change||[]).length ? `
+    <section class="block change">
+      <h2>What would change the outcome</h2>
+      <ul>${r.what_would_change.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+    </section>` : '';
+
+  const precHtml = (r.precedent_notes||[]).length ? `
+    <section class="block">
+      <h2>Shared memory — precedents the Evidence Agent found <span class="hint">searched with context_search</span></h2>
+      ${r.precedent_notes.map(p => `
+        <div class="prec">
+          <div class="p1">${esc(p.decision_id)} — ${esc(p.outcome)} <button class="cite" data-jump="${esc(p.decision_id)}">open ${esc(p.decision_id)}</button></div>
+          <div class="p2">memory ${esc((r.precedents.find(x=>x.decision_id===p.decision_id)||{}).memory_id||'')} · cited as ${esc(p.ref||'')}</div>
+          <div class="p3">${esc(p.note)}</div>
+        </div>`).join('')}
+    </section>` : '';
+
+  const evHtml = ev.map(e => {
+    const s = e.source || {};
+    let src = '';
+    if (s.system === 'meko.knowledgebase') src = `chunk ${String(s.chunk_id||'').slice(0,8)} · ${s.match_type||''} ${s.distance!=null?'· d '+s.distance:''}`;
+    else if (s.system === 'meko.memory') src = `score ${s.score} · memory ${String(s.memory_id||'').slice(0,8)}`;
+    else if (s.system === 'meko.conversation') src = `score ${s.score}`;
+    else if (s.system === 'budget_ledger') src = `${s.code} · as of ${s.as_of}`;
+    const long = (e.quote||'').length > 420;
+    return `<li class="ev ${cited.has(e.ref)?'cited':''}" id="ev-${esc(e.ref)}" data-ref="${esc(e.ref)}">
+      <div class="ev-head" data-toggle="ev">
+        <span class="ev-ref">${esc(e.ref)}</span>
+        <span class="ev-kind ${esc(e.kind)}">${esc(KIND_LABEL[e.kind]||e.kind)}</span>
+        <span class="ev-title">${esc(e.title)}</span>
+        <span class="ev-src">${esc(src)}</span>
+      </div>
+      <div class="ev-quote">${esc(e.quote)}</div>
+      ${long?'<button class="ev-more" data-toggle="ev">Show full text ▾</button>':''}
+      <div class="ev-srcmeta">${esc(JSON.stringify(s))}</div>
+    </li>`;
+  }).join('');
+
+  const turnList = (r.trail||[]);
+  const flow = turnList.map(tr => {
+    const short = (tr.output||'').replace(/^[A-Z]+ — /,'');
+    return `<div class="rf ${tr.status==='failed'?'failed':''}">
+      <div class="rf-agent">${esc(tr.agent_name)}${tr.attempt>1?' · retry':''}${tr.status==='failed'?' · failed':''}</div>
+      <div class="rf-out">${esc(short)}</div></div>`;
+  }).join('');
+
+  const turnsHtml = turnList.map(tr => {
+    const tcs = (tr.tool_calls||[]).map(tc => `<span class="tc">${esc(tc.tool)} · ${tc.ms!=null?tc.ms+' ms':''}${tc.label?' · '+esc(tc.label):''}${tc.hits!=null?' · '+tc.hits+' hits':''}</span>`).join(' ');
+    return `<details class="turn">
+      <summary>
+        <span class="t-step">${esc(tr.step)}</span>
+        <span class="t-agent">${esc(tr.agent_name)}</span>
+        <span class="t-status ${tr.status==='failed'?'failed':''}">${esc(tr.status==='failed'?'FAILED · attempt '+tr.attempt:'ok'+(tr.attempt>1?' · attempt '+tr.attempt:''))}</span>
+        <span class="t-ms">${tr.duration_ms!=null?tr.duration_ms+' ms':''}</span>
+        <span class="t-out">${esc(tr.output)}</span>
+      </summary>
+      <div class="t-body">
+        <div class="t-row"><span class="t-k">What arrived</span><p>${esc(tr.input)}</p></div>
+        <div class="t-row"><span class="t-k">What the agent concluded</span><p>${esc(tr.output)}</p></div>
+        <div class="t-row reasoning"><span class="t-k">Reasoning — the Decision trace card</span><p>${esc(tr.reasoning)}</p></div>
+        <div class="t-row"><span class="t-k">Plan</span><ol>${(tr.plan||[]).map(p=>`<li>${esc(p)}</li>`).join('')}</ol></div>
+        <div class="t-row">${tcs||'<span class="note">no external tool calls in this turn</span>'}</div>
+        <div class="t-meta">message ${esc(tr.message_id)} · ${esc(tr.created_at)}</div>
+      </div>
+    </details>`;
+  }).join('');
+
+  el.innerHTML = `
+    <div class="d-head">
+      <div class="eyebrow">Decision ${esc(r.decision_id)} · submitted ${esc(dateStr)} · ${esc((r.requester||{}).name||'')} (${esc(r.department||'')})</div>
+      <h1 class="d-title">${esc(r.item)}</h1>
+      <div class="d-sub">${esc(r.vendor)} · <b>${money(r.amount_usd)}</b> · cost centre ${esc(r.cost_centre)}${r.cost_centre_name?' ('+esc(r.cost_centre_name)+')':''}${req.quotes_attached!=null?' · '+esc(req.quotes_attached)+' quote(s) recorded':''}</div>
+      <div class="d-pills">
+        <span class="pill ${esc(r.outcome)}">${r.outcome==='ALLOWED'?'✓':(r.outcome==='MODIFIED'?'↺':'✕')} ${esc(r.outcome)}</span>
+        ${r.primary_reason?`<span class="pill clause">Primary reason ${esc(r.primary_reason)} — ${esc(r.primary_reason_title||'')}</span>`:`<span class="pill clause">No failing clause</span>`}
+        <span class="pill time">≈ ${esc(r.read_seconds)} s read</span>
+        <button class="btn small" id="timerBtn">Start 2-minute test</button>
+        <span class="timer" id="timerOut"></span>
+      </div>
+    </div>
+
+    <div class="answer">
+      <div class="answer-label">The short answer</div>
+      <p>${esc(r.short_answer)}</p>
+    </div>
+
+    <section class="block">
+      <h2>What the agent checked <span class="hint">${(r.checks||[]).length} clause checks · click a citation to jump to its source</span></h2>
+      <ol class="checks">${checksHtml}</ol>
+    </section>
+
+    ${changeHtml}
+    ${precHtml}
+
+    <section class="block">
+      <h2>Evidence the agents retrieved from Meko <span class="hint">${(r.evidence||[]).length} items · ${cited.size} cited by the checks</span>
+        <label class="chk"><input type="checkbox" id="onlyCited" ${state.onlyCited?'checked':''}> only cited</label></h2>
+      <ul class="evlist">${evHtml || '<li class="note">No evidence items.</li>'}</ul>
+    </section>
+
+    <section class="block">
+      <h2>How the work moved — five agent roles in one Meko conversation <span class="hint">${(r.trail||[]).length} turns · conversation ${esc(r.meko.conversation_id)}</span></h2>
+      <div class="railflow">${flow}</div>
+      <div class="turns">${turnsHtml}</div>
+    </section>
+
+    <section class="block">
+      <h2>Integrity — re-hash this record in your browser</h2>
+      <div class="verify">
+        <button class="btn small accent" id="btnVerifyRec">Verify this record</button>
+        <button class="btn small" id="btnTamper">Tamper with one word</button>
+        <button class="btn small" id="btnRestore" hidden>Restore</button>
+        <span class="vout" id="verifyOut"></span>
+      </div>
+      <div class="digest">record digest (SHA-256 of canonical JSON): <code>${esc(r.digest)}</code></div>
+    </section>
+
+    <details class="raw">
+      <summary>Raw trace — the exact turns as Meko stores them (conversation_get)</summary>
+      <pre>${esc(JSON.stringify({conversation: r.meko, turns: (r.trail||[]).map(t => ({message_id:t.message_id, step:t.step, phase:t.phase, agent:t.agent_name, attempt:t.attempt, status:t.status, input:t.input, output:t.output, reasoning:t.reasoning, plan:t.plan, tool_calls:t.tool_calls, created_at:t.created_at}))}, null, 1))}</pre>
+    </details>
+  `;
+
+  bindDetail();
+}
+
+function bindDetail(){
+  const r = byId(state.current);
+  $$('#detail .cite[data-ev]').forEach(b => b.onclick = (e) => {
+    e.stopPropagation();
+    const ref = b.dataset.ev;
+    if (!document.getElementById('ev-'+ref)) { state.onlyCited = false; state.current = r.decision_id; renderDetail(); }
+    const tgt = document.getElementById('ev-'+ref);
+    if (!tgt) return;
+    tgt.scrollIntoView({block:'center', behavior:'smooth'});
+    tgt.classList.add('open'); tgt.classList.add('flash');
+    setTimeout(() => tgt.classList.remove('flash'), 1400);
+  });
+  $$('#detail .cite[data-jump]').forEach(b => b.onclick = (e) => { e.stopPropagation(); select(b.dataset.jump); window.scrollTo({top:0}); });
+  $$('#detail [data-toggle="ev"]').forEach(el => el.onclick = (e) => {
+    e.stopPropagation();
+    const li = el.closest('.ev'); li.classList.toggle('open');
+    const btn = li.querySelector('.ev-more'); if (btn) btn.textContent = li.classList.contains('open') ? 'Show less ▴' : 'Show full text ▾';
+  });
+  const oc = $('#onlyCited'); if (oc) oc.onchange = () => { state.onlyCited = oc.checked; renderDetail(); };
+  const tb = $('#timerBtn');
+  if (tb) tb.onclick = () => {
+    if (state.timer) { clearInterval(state.timer); state.timer = null; tb.textContent = 'Start 2-minute test'; $('#timerOut').textContent=''; return; }
+    state.timerEnd = Date.now() + 120000;
+    tb.textContent = 'Stop timer';
+    const tick = () => {
+      const left = Math.max(0, state.timerEnd - Date.now());
+      const s = Math.floor(left/1000);
+      $('#timerOut').textContent = left > 0 ? `2-minute test: ${Math.floor(s/60)}:${String(s%60).padStart(2,'0')} left` : 'Time is up — did the record explain the decision?';
+      if (left <= 0) { clearInterval(state.timer); state.timer = null; tb.textContent = 'Start 2-minute test'; }
+    };
+    tick(); state.timer = setInterval(tick, 500);
+  };
+  const vr = $('#btnVerifyRec');
+  if (vr) vr.onclick = async () => {
+    const res = await verifyRecord(r);
+    const out = $('#verifyOut');
+    out.className = 'vout ' + (res.ok ? 'good' : 'bad');
+    out.textContent = res.ok ? '✓ INTACT — the record matches its SHA-256 digest' : '✕ TAMPERED — the record no longer matches its digest';
+  };
+  const bt = $('#btnTamper');
+  if (bt) bt.onclick = () => {
+    const target = byId(state.current);
+    if (!target._orig) target._orig = JSON.parse(JSON.stringify(target));
+    if (target.outcome === 'BLOCKED') target.short_answer = target.short_answer.replace('Blocked.', 'Allowed.');
+    else if (target.outcome === 'ALLOWED') target.short_answer = target.short_answer.replace('Allowed.', 'Blocked.');
+    else target.short_answer = target.short_answer.replace('Returned', 'Approved');
+    $('#btnRestore').hidden = false;
+    $('#verifyOut').className = 'vout';
+    $('#verifyOut').textContent = 'One word changed in your browser copy — press Verify to see the digest catch it.';
+  };
+  const br = $('#btnRestore');
+  if (br) br.onclick = () => {
+    const target = byId(state.current);
+    if (target._orig) { Object.assign(target, JSON.parse(JSON.stringify(target._orig))); delete target._orig; }
+    renderDetail();
+  };
+}
+
+/* ---------- tabs ---------- */
+function showTab(name){
+  state.tab = name;
+  $$('#tabs .tab').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
+  ['decisions','resume','report','method'].forEach(n => { document.getElementById('view-'+n).hidden = (n !== name); });
+  if (name === 'resume') renderResume();
+  if (name === 'report') renderReport();
+  if (name === 'method') renderMethod();
+  window.scrollTo({top:0});
+}
+
+/* ---------- replay & resume ---------- */
+function renderResume(){
+  const r = byId('PR-1046') || records.find(x => x.resume);
+  const el = $('#view-resume');
+  const rep = REPLAYS || [];
+  const matched = rep.filter(x => x.match).length;
+  let flow = '';
+  if (r){
+    const tr = r.trail || [];
+    const failed = tr.find(t => t.status === 'failed');
+    const evOk = tr.find(t => t.phase === 'evidence' && t.status === 'ok');
+    const steps = tr.map(t => {
+      if (t.status === 'failed') return `<div class="rstep fail"><div class="rn">${esc(t.step)}</div><div><div class="ra">${esc(t.agent_name)} — attempt ${esc(t.attempt)} failed</div><div class="rd">${esc(t.output)}</div></div><div class="rs">FAILED · checkpoint saved</div></div>`;
+      const skipped = (t.phase === 'intake') ? ' — not repeated on resume' : '';
+      return `<div class="rstep ${t.phase==='intake'?'skip':''}"><div class="rn">${esc(t.step)}</div><div><div class="ra">${esc(t.agent_name)}${t.attempt>1?' — attempt '+esc(t.attempt)+' (resumed)':''}${skipped}</div><div class="rd">${esc(t.output)}</div></div><div class="rs">${t.phase==='intake'?'✓ from run 1':'✓ ok'}</div></div>`;
+    }).join('');
+    flow = `
+      <div class="cols" style="margin-bottom:14px">
+        <div class="card"><div class="lbl">Interrupted</div><div class="bignum">${failed?'1':'0'}</div><div class="note">${esc(r.decision_id)} · ${esc(failed?failed.agent_name:'')} · ${esc((r.resume&&r.resume.error&&r.resume.error.kind)||'')}</div></div>
+        <div class="card"><div class="lbl">Resumed from trace</div><div class="bignum">${r.resume&&r.resume.resumed?'✓':'–'}</div><div class="note">same Meko conversation · attempt ${esc((r.resume||{}).resumed_attempt||'')}</div></div>
+        <div class="card"><div class="lbl">Steps not repeated</div><div class="bignum">${esc(((r.resume||{}).steps_not_repeated||[]).join(', '))}</div><div class="note">intake was read from the checkpoint, not re-run</div></div>
+        <div class="card"><div class="lbl">Final outcome</div><div class="bignum" style="color:var(--ok)">${esc(r.outcome)}</div><div class="note">${esc(r.short_answer.slice(0,90))}…</div></div>
+      </div>
+      <div class="block">
+        <h2>The trace of ${esc(r.decision_id)} — one conversation, interrupted and resumed</h2>
+        <div class="resume-flow">${steps}</div>
+        ${failed?`<p class="note" style="margin-top:10px"><b>What the checkpoint held:</b> the failed Evidence turn stores the request fields and the intake result in its metadata (<code>checkpoint</code>). <b>Resume</b> called <code>conversation_get(include_messages=true)</code>, found that turn, rebuilt the state and continued at the Evidence step (attempt ${esc((r.resume||{}).resumed_attempt||2)}). The Intake turn — message <code>${esc((tr.find(t=>t.phase==='intake')||{}).message_id||'')}</code> — was not written again.</p>`:''}
+        <p><button class="btn small" id="openResumeDecision">Open ${esc(r.decision_id)} in Decisions →</button></p>
+      </div>`;
+  }
+  el.innerHTML = `
+    <h1 class="big">Replay &amp; resume</h1>
+    <p class="lede">A failed run leaves a checkpoint in its Meko trace. Resuming reads the trace back and continues from the failed step. Replay re-runs the same policy engine from the recorded evidence alone — no new retrieval.</p>
+    ${flow}
+    <div class="block">
+      <h2>Replay from recorded evidence — ${matched} / ${rep.length} decisions reproduced</h2>
+      <p class="note">Each decision is re-evaluated in a pure function of the evidence already recorded in its trace (clauses, vendor row, ledger row). Any difference would appear here.</p>
+      <div class="wrapx"><table class="tbl">
+        <tr><th>Decision</th><th>Recorded outcome</th><th>Replayed outcome</th><th>Primary clause</th><th>Clauses compared</th><th>Result</th></tr>
+        ${rep.map(x => `<tr><td><code>${esc(x.decision_id)}</code></td><td>${esc(x.recorded_outcome)}</td><td>${esc(x.replayed_outcome)}</td><td>${esc(x.recorded_primary||'—')}</td><td class="num">${esc(x.clauses_compared)}</td><td>${x.match?'✓ match':'✕ MISMATCH'}</td></tr>`).join('')}
+      </table></div>
+    </div>`;
+  const b = $('#openResumeDecision'); if (b && r) b.onclick = () => { showTab('decisions'); select(r.decision_id); };
+}
+
+/* ---------- audit report ---------- */
+function renderReport(){
+  const R = REPORT;
+  const el = $('#view-report');
+  const cs = R.clause_statistics || [];
+  const csRows = cs.map(c => `<tr><td><code>${esc(c.clause)}</code></td><td>${esc(c.title)}</td><td class="num">${esc(c.assessed)}</td><td class="num">${esc(c.failed)}</td><td class="num">${esc(c.waived||0)}</td><td>${(c.failed_in||[]).map(x=>`<code>${esc(x)}</code>`).join(', ')||'—'}</td></tr>`).join('');
+  const funds = R.funds || {};
+  const fundsRows = (funds.cost_centres||[]).map(c => `<tr><td><code>${esc(c.code)}</code></td><td>${esc(c.name)}</td><td class="num">${money(c.start_remaining)}</td><td class="num">${money(c.committed)}</td><td class="num">${money(c.end_remaining)}</td></tr>`).join('');
+  const links = ((R.precedents||{}).links||[]).map(l => `<tr><td><code>${esc(l.decision_id)}</code></td><td><code>${esc(l.precedent_decision_id)}</code></td><td>${esc(l.precedent_outcome)}</td><td><code>${esc(String(l.memory_id||'').slice(0,8))}</code></td><td class="num">${esc(l.score)}</td></tr>`).join('');
+  const u = R.meko_usage || {};
+  const used = Object.entries(u.tool_calls||{}).map(([k,v]) => `<span class="tc">${esc(k)} · ${esc(v)}</span>`).join(' ');
+  const digRows = Object.entries((R.integrity||{}).decision_digests||{}).map(([k,v]) => `<tr><td><code>${esc(k)}</code></td><td><code style="font-size:10.5px">${esc(v)}</code></td></tr>`).join('');
+  const evk = Object.entries((R.evidence_ledger||{}).items_by_kind||{}).map(([k,v]) => `<tr><td>${esc(KIND_LABEL[k]||k)}</td><td class="num">${esc(v)}</td></tr>`).join('');
+  const inter = ((R.interrupted||{}).resumed_workflows||[]).map(x => `<li><b>${esc(x.decision_id)}</b> — failed at ${esc(x.failed_at)} (${esc(x.error)}); resumed; steps not repeated: ${esc((x.steps_not_repeated||[]).join(', '))}; final outcome <b>${esc(x.outcome)}</b>.</li>`).join('') || '<li>None</li>';
+
+  el.innerHTML = `
+    <h1 class="big">Audit report</h1>
+    <p class="lede">${esc(R.scope)}. Compiled only from the Meko trace records — the same bundle this page is rendered from.</p>
+    <div class="cols" style="margin:14px 0">
+      <div class="card"><div class="lbl">Decisions reviewed</div><div class="bignum">${esc(R.decisions_reviewed)}</div><div class="note">PR-1041 → PR-1060 · Q4 2026</div></div>
+      <div class="card"><div class="lbl">Allowed</div><div class="bignum" style="color:var(--ok)">${esc(R.outcomes.ALLOWED)}</div><div class="note">committed ${money(funds.committed_total_usd)}</div></div>
+      <div class="card"><div class="lbl">Modified</div><div class="bignum" style="color:var(--mod)">${esc(R.outcomes.MODIFIED)}</div><div class="note">phase approved or returned for a fix</div></div>
+      <div class="card"><div class="lbl">Blocked</div><div class="bignum" style="color:var(--bad)">${esc(R.outcomes.BLOCKED)}</div><div class="note">no funds committed</div></div>
+    </div>
+
+    <div class="block">
+      <h2>Report artifact held by Meko — content-addressed (SHA-256)</h2>
+      <div class="verify">
+        <button class="btn small accent" id="btnVerifyReport">Verify report hash in browser</button>
+        <span class="vout" id="reportVerifyOut"></span>
+        <button class="btn small" id="btnDownloadReport">Download audit_report.json</button>
+        <button class="btn small" id="btnDownloadMd">Download summary (.md)</button>
+      </div>
+      <div class="digest">filename <code>${esc(ART.filename||'')}</code> · ${esc(ART.size_bytes||'')} bytes · artifact_id <code>${esc(ART.artifact_id||'')}</code><br>content_hash <code>${esc(ART.content_hash||B.report.sha256||'')}</code></div>
+    </div>
+
+    <div class="two">
+      <div class="block">
+        <h2>Clause statistics</h2>
+        <div class="wrapx"><table class="tbl"><tr><th>Clause</th><th>Title</th><th class="num">Assessed</th><th class="num">Failed</th><th class="num">Waived</th><th>Failed in</th></tr>${csRows}</table></div>
+      </div>
+      <div class="block">
+        <h2>Evidence ledger</h2>
+        <div class="wrapx"><table class="tbl"><tr><th>Evidence kind</th><th class="num">Items cited</th></tr>${evk}
+          <tr><td>Unique Meko knowledge chunks</td><td class="num">${esc((R.evidence_ledger||{}).unique_knowledge_chunks||0)}</td></tr>
+          <tr><td>Unique memory records</td><td class="num">${esc((R.evidence_ledger||{}).unique_memory_records||0)}</td></tr>
+        </table></div>
+      </div>
+    </div>
+
+    <div class="two">
+      <div class="block">
+        <h2>Shared-memory precedents cited</h2>
+        <div class="wrapx"><table class="tbl"><tr><th>Decision</th><th>Precedent</th><th>Outcome</th><th>Memory</th><th class="num">Score</th></tr>${links||'<tr><td colspan="5">none</td></tr>'}</table></div>
+      </div>
+      <div class="block">
+        <h2>Interrupted workflow and resume</h2>
+        <ul>${inter}</ul>
+        <p class="note">Replay from recorded evidence: <b>${esc((R.replay||{}).matched)} / ${esc((R.replay||{}).tested)}</b> reproduced.</p>
+      </div>
+    </div>
+
+    <div class="block">
+      <h2>Funds committed by Sightline approvals — ${money(funds.committed_total_usd)}</h2>
+      <div class="wrapx"><table class="tbl"><tr><th>Cost centre</th><th>Name</th><th class="num">Remaining at start</th><th class="num">Committed</th><th class="num">Remaining at end</th></tr>${fundsRows}</table></div>
+    </div>
+
+    <div class="block">
+      <h2>Meko usage</h2>
+      <p class="note">${esc(u.conversations)} decision conversations (one trace each) · ${esc(u.turns)} turns written with <code>conversation_add_message</code> · ${esc(u.memory_records_added)} decision memories written with <code>memory_add</code> · ${esc(u.knowledge_documents)} knowledge documents (${esc(u.knowledge_chunks_cited)} unique chunks cited) · ${esc(u.memory_precedents_cited)} memory records cited as precedents.</p>
+      <p>${used}</p>
+    </div>
+
+    <div class="block">
+      <h2>Decision index — every decision and its digest</h2>
+      <div class="wrapx"><table class="tbl"><tr><th>Decision</th><th>Outcome</th><th>Primary</th><th class="num">Amount</th><th>Item</th><th>SHA-256 digest</th></tr>
+      ${(R.decision_index||[]).map(d => `<tr><td><code>${esc(d.decision_id)}</code></td><td>${esc(d.outcome)}</td><td>${esc(d.primary_reason||'—')}</td><td class="num">${money(d.amount_usd)}</td><td>${esc(d.title)}</td><td><code style="font-size:10.5px">${esc(d.digest)}</code></td></tr>`).join('')}
+      </table></div>
+    </div>
+
+    <div class="block">
+      <h2>Two-minute reviewer walkthrough</h2>
+      <ol>${(R.two_minute_walkthrough||[]).map(x => `<li>${esc(x.replace(/^\d+\.\s*/,''))}</li>`).join('')}</ol>
+    </div>`;
+
+  $('#btnVerifyReport').onclick = async () => {
+    const got = await sha256hex(B.report.json_text);
+    const out = $('#reportVerifyOut');
+    const ok = got === (B.report.sha256 || ART.content_hash);
+    out.className = 'vout ' + (ok ? 'good' : 'bad');
+    out.textContent = ok ? '✓ INTACT — SHA-256 of the report JSON equals the Meko artifact content hash' : '✕ MISMATCH — ' + got.slice(0,16) + '…';
+  };
+  $('#btnDownloadReport').onclick = () => downloadText('audit_report.json', B.report.json_text, 'application/json');
+  $('#btnDownloadMd').onclick = () => downloadText('audit_report.md', mdSummary(), 'text/markdown');
+}
+function downloadText(name, text, type){
+  const blob = new Blob([text], {type});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+function mdSummary(){
+  const R = REPORT, o = R.outcomes;
+  let s = `# ${R.title}\n\nGenerated ${R.generated_at} · datapack ${R.datapack_id}\n\nDecisions: ${R.decisions_reviewed} — ALLOWED ${o.ALLOWED} · MODIFIED ${o.MODIFIED} · BLOCKED ${o.BLOCKED}\nReplay: ${R.replay.matched}/${R.replay.tested} matched\nReport SHA-256: ${B.report.sha256}\n\n## Decisions\n\n`;
+  records.forEach(r => { s += `- **${r.decision_id}** — ${r.outcome} — ${r.title} (${r.primary_reason||'no failing clause'})\n  - ${r.short_answer}\n`; });
+  return s;
+}
+
+/* ---------- method ---------- */
+function renderMethod(){
+  const u = (REPORT.meko_usage) || {};
+  const el = $('#view-method');
+  el.innerHTML = `
+    <h1 class="big">Method — what Meko does here</h1>
+    <p class="lede">Sightline runs a five-agent procurement pre-screening workflow whose every turn, retrieval, memory write and artifact lives in Meko. The record you just read is compiled from Meko alone: <code>conversation_get</code> for each decision conversation, nothing else.</p>
+
+    <div class="block">
+      <h2>How the pieces map to Meko</h2>
+      <div class="wrapx"><table class="tbl">
+        <tr><th>Meko feature</th><th>How Sightline uses it</th><th>In this bundle</th></tr>
+        <tr><td><b>Conversations &amp; decision traces</b></td><td>One Meko conversation per decision, owned by <code>sightline:orchestrator</code>. Each of the five agent roles adds a turn with <code>input</code>, <code>output</code>, <code>reasoning</code> (the Decision trace card), <code>plan</code> and structured <code>metadata</code>.</td><td>${esc(u.conversations)} conversations · ${esc(u.turns)} turns</td></tr>
+        <tr><td><b>Memory</b></td><td>The Registrar writes each decision as a durable memory (<code>memory_add</code>). The Evidence Agent searches memory — together with the knowledge base and past conversations — with <code>context_search</code> to find precedents.</td><td>${esc(u.memory_records_added)} decision memories · ${esc(u.memory_precedents_cited)} cited as precedents</td></tr>
+        <tr><td><b>Knowledge base</b></td><td>The Purchasing Policy v3.2 (clauses P-1…P-10, appendices) and the Vendor Register extract are uploaded with presigned URLs and cited by Meko chunk ID.</td><td>${esc(u.knowledge_documents)} documents · ${esc(u.knowledge_chunks_cited)} unique chunks cited</td></tr>
+        <tr><td><b>Artifacts</b></td><td>The audit report JSON is stored with <code>artifact_put</code>, content-addressed by SHA-256 — the hash is shown on the Audit report tab and re-computed in your browser.</td><td>1 artifact · sha256 ${esc((ART.content_hash||'').slice(0,16))}…</td></tr>
+        <tr><td><b>Trace and resume</b></td><td>An interrupted workflow is resumed by reading the conversation back (<code>conversation_get</code>), finding the checkpoint in the failed turn and continuing at that step.</td><td>PR-1046 · attempt 2</td></tr>
+      </table></div>
+    </div>
+
+    <div class="block">
+      <h2>Architecture</h2>
+      <pre style="white-space:pre-wrap;font-size:12.5px;line-height:1.35">┌─────────────── five agent roles (deterministic) ───────────────┐
+│ Intake → Evidence → Policy → Budget → Approver → Registrar     │
+└───────────────────────────────┬────────────────────────────────┘
+                                │ MCP (JSON-RPC over HTTPS)
+                     ┌──────────┴──────────┐
+                     │  Meko  (datapack)   │   conversations · memory · knowledge base · artifacts
+                     └──────────┬──────────┘
+                                │ conversation_list → conversation_get(messages)
+                     ┌──────────┴──────────┐
+                     │ sightline export    │→ export/trace_bundle.json → this page + audit report
+                     └─────────────────────┘</pre>
+      <p class="note">The agents are pure functions of the request and of the evidence Meko returns: no language model decides anything, so the same inputs always reproduce the same record (replay ${esc((REPORT.replay||{}).matched)}/${esc((REPORT.replay||{}).tested)}). The trace layer is model-agnostic — an LLM agent would write the same turns and the same <code>reasoning</code> field.</p>
+    </div>
+
+    <div class="block change">
+      <h2>Honest limits</h2>
+      <ul>
+        <li>The 20 requests, the people, the vendors and the ledger are synthetic (City of Riversea is fictional).</li>
+        <li>The PR-1046 timeout at the Evidence step is an injected fault to demonstrate trace-driven resume; the resume path itself is real (conversation read back, checkpoint used, intake not repeated).</li>
+        <li>The agents are rule engines, not LLMs. That is deliberate for auditability: nothing is paraphrased at run time, so replay is exact.</li>
+        <li>Meko's own span-level trace (Observe / Langfuse project <code>${esc(B.langfuse_project_id||'')}</code>) lives in the Meko portal; this page is compiled from the conversation turns the agents wrote.</li>
+        <li>Approvals pre-screen requests: funds are committed in the ledger state, not paid.</li>
+      </ul>
+    </div>
+
+    <div class="block">
+      <h2>Reproduce it</h2>
+      <pre style="white-space:pre-wrap;font-size:12px;background:#1b2429;color:#dbe6e3;padding:10px 12px;border-radius:9px">python -m sightline.cli setup                     # knowledge base → Meko
+python -m sightline.cli run                       # 20 decisions → 20 Meko conversations
+python -m sightline.cli resume PR-1046            # resume the interrupted decision from its trace
+python -m sightline.cli export                    # rebuild records from Meko → export/trace_bundle.json
+python -m sightline.cli replay                    # deterministic replay: 20/20 match
+python -m sightline.cli report                    # audit report → Meko artifact (content hash)</pre>
+      <p class="note">Requires <code>MEKO_API_KEY</code> (a Meko API key for the datapack <code>${esc(B.datapack_id)}</code>). The repository README has the full walkthrough.</p>
+    </div>`;
+}
+
+/* ---------- verify all ---------- */
+async function verifyAll(){
+  let good = 0, bad = [];
+  for (const r of records){
+    const res = await verifyRecord(r);
+    if (res.ok) good++; else bad.push(r.decision_id);
+  }
+  const repOk = (await sha256hex(B.report.json_text)) === (B.report.sha256 || ART.content_hash);
+  const msg = `Records intact: ${good}/${records.length}` + (bad.length ? ` · MISMATCH: ${bad.join(', ')}` : '') +
+              ` · Report artifact: ${repOk ? 'INTACT' : 'MISMATCH'}`;
+  const b = $('#btnVerifyAll');
+  b.textContent = (bad.length || !repOk) ? '✕ Verify failed' : '✓ Bundle intact';
+  b.style.borderColor = (bad.length || !repOk) ? 'var(--bad)' : 'var(--ok)';
+  b.title = msg;
+  let toast = document.getElementById('verifyToast');
+  if (!toast){ toast = document.createElement('div'); toast.id = 'verifyToast'; document.body.appendChild(toast);
+    toast.style.cssText = 'position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#1c2126;color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;z-index:99;max-width:92vw;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.25)';
+  }
+  toast.textContent = msg; toast.style.display = 'block';
+  setTimeout(() => { toast.style.display = 'none'; b.textContent = 'Verify bundle'; b.style.borderColor = ''; }, 6000);
+}
+
+/* ---------- wire up ---------- */
+$$('#tabs .tab').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+$('#btnVerifyAll').onclick = verifyAll;
+$('#search').oninput = (e) => { state.query = e.target.value; renderList(); };
+renderStats(); renderFilters(); renderList(); renderDetail();
+if (location.hash && location.hash.indexOf('#tab-') === 0) showTab(location.hash.slice(5));
+})();
+</script>
+</body>
+</html>

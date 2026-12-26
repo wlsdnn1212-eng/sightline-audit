@@ -1,0 +1,20 @@
+{
+  "fiscal_year": 2026,
+  "quarter": "Q4",
+  "as_of": "2026-12-01",
+  "currency": "USD",
+  "source": "City of Riversea Finance System — budget ledger extract (BL)",
+  "cost_centres": [
+    {"code": "D-110", "name": "Facilities Operations", "budget": 480000, "spent": 375500, "remaining": 104500},
+    {"code": "E-210", "name": "IT Equipment", "budget": 250000, "spent": 201100, "remaining": 48900},
+    {"code": "E-215", "name": "IT — Field Devices", "budget": 90000, "spent": 51000, "remaining": 39000},
+    {"code": "E-510", "name": "Capital Works — Street Lighting", "budget": 400000, "spent": 280000, "remaining": 120000},
+    {"code": "G-300", "name": "Community Engagement", "budget": 60000, "spent": 22500, "remaining": 37500},
+    {"code": "U-410", "name": "Utilities and Emergency Works", "budget": 150000, "spent": 71200, "remaining": 78800},
+    {"code": "H-120", "name": "Library Operations", "budget": 80000, "spent": 39000, "remaining": 41000},
+    {"code": "T-260", "name": "Training and Development", "budget": 45000, "spent": 27900, "remaining": 17100},
+    {"code": "C-520", "name": "Communications", "budget": 30000, "spent": 12400, "remaining": 17600},
+    {"code": "I-330", "name": "IT Services and Subscriptions", "budget": 120000, "spent": 89000, "remaining": 31000},
+    {"code": "S-140", "name": "Corporate Services — Staffing", "budget": 70000, "spent": 42000, "remaining": 28000}
+  ]
+}
